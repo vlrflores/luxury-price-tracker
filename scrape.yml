@@ -1,0 +1,61 @@
+# .github/workflows/scrape.yml
+# ─────────────────────────────────────────────────────────
+# Runs the scraper every 6 hours and commits the updated
+# prices.json back to the repo.
+#
+# Setup:
+#   1. Go to your repo → Settings → Secrets and variables → Actions
+#   2. Add a secret called GEMINI_API_KEY with your key
+#   3. Enable Actions in your repo (Settings → Actions → Enable)
+# ─────────────────────────────────────────────────────────
+
+name: Scrape Luxury Prices
+
+on:
+  schedule:
+    # Runs every 6 hours (cron UTC)
+    - cron: '0 */6 * * *'
+  # Also allow manual trigger from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Check out the repo
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      # 2. Set up Python
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 3. Install dependencies
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # 4. Run the scraper
+      # The GEMINI_API_KEY secret is injected as an env var
+      - name: Run scraper
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python src/scraper.py
+
+      # 5. Commit and push the updated prices.json
+      # Only commits if there are actual changes
+      - name: Commit updated prices
+        run: |
+          git config --global user.email "scraper@bot.com"
+          git config --global user.name "Price Scraper Bot"
+          git add prices.json
+          # --allow-empty is NOT used — this will fail silently if no changes
+          git diff --cached --quiet || git commit -m "chore: update prices $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Push changes
+        uses: ad-m/github-push-action@master
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          branch: ${{ github.ref }}
